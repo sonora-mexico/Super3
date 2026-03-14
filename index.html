@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HMO Intelligence | @chihuahueo1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@zxing/library@latest"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans">
+
+    <header class="p-6 bg-slate-900 border-b-2 border-yellow-600 sticky top-0 z-50 shadow-2xl">
+        <div class="container mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="text-center md:text-left">
+                <h1 class="text-3xl font-black text-yellow-500 italic tracking-tighter">@chihuahueo1</h1>
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Auditoría de Precios Hermosillo</p>
+            </div>
+            
+            <div class="flex gap-2 w-full md:w-auto">
+                <input type="text" id="productSearch" placeholder="Escanear o buscar..." 
+                       class="flex-1 md:w-64 p-3 rounded-lg bg-slate-800 border border-slate-700 text-sm outline-none focus:ring-2 focus:ring-yellow-500">
+                <button onclick="startScanner()" class="bg-slate-700 p-3 rounded-lg">📷</button>
+                <button onclick="ejecutarBusqueda()" class="bg-yellow-500 text-slate-900 px-4 py-3 rounded-lg font-black text-xs uppercase">Comparar</button>
+            </div>
+        </div>
+    </header>
+
+    <nav class="bg-slate-800 p-3 overflow-x-auto whitespace-nowrap border-b border-slate-700">
+        <div class="container mx-auto flex gap-4 text-[11px] font-bold uppercase tracking-wider">
+            <button onclick="renderDepto('Licores')" class="hover:text-yellow-500 px-3 transition">Licores</button>
+            <button onclick="renderDepto('Abarrotes')" class="hover:text-yellow-500 px-3 transition">Abarrotes</button>
+            <button onclick="renderDepto('Electrónica')" class="hover:text-yellow-500 px-3 transition">Electrónica</button>
+            <button onclick="renderDepto('Hogar')" class="hover:text-yellow-500 px-3 transition">Hogar</button>
+            <button onclick="renderDepto('Carnes')" class="hover:text-yellow-500 px-3 transition">Carnes/Fruver</button>
+        </div>
+    </nav>
+
+    <main class="container mx-auto p-4">
+        <div id="camera-container" class="hidden mb-6 rounded-2xl border-2 border-yellow-500 bg-black overflow-hidden">
+            <video id="video" class="w-full h-48 object-cover"></video>
+            <button onclick="stopScanner()" class="w-full py-2 bg-red-600 text-[10px] font-bold uppercase">Cerrar Cámara</button>
+        </div>
+
+        <section id="listaSeleccion" class="mb-8 hidden">
+            <h2 class="text-yellow-500 text-xs font-black uppercase mb-3 tracking-widest">Mi Selección para Comprar</h2>
+            <div id="favContainer" class="bg-slate-900 rounded-xl p-4 border border-dashed border-slate-700 text-sm space-y-2">
+                </div>
+            <button onclick="exportarLista()" class="mt-3 w-full py-2 bg-green-700 rounded-lg font-bold text-[10px] uppercase">Exportar para WhatsApp</button>
+        </section>
+
+        <div id="resultsGrid" class="space-y-6">
+            <div class="text-center py-20 text-slate-600 uppercase font-bold text-xs">
+                Seleccione un departamento o use el escáner
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_KEY = '69b59ae21b2d95842a10ff05';
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+        let seleccionados = [];
+
+        const db = {
+            "Licores": ["Tequila Don Julio 70", "Cerveza Victoria 12pk", "Whisky Black Label", "Mezcal 400 Conejos"],
+            "Abarrotes": ["Aceite Nutrioli 800ml", "Arroz Extra 1kg", "Café Nescafé 200g", "Huevo Blanco 30pzs"],
+            "Electrónica": ["Smart TV 50' 4K", "Laptop 8GB RAM", "Consola Videojuegos", "Smartphone Gama Media"],
+            "Hogar": ["Detergente Ariel 6kg", "Papel Regio 12 rollos", "Suavizante 3L", "Limpiador Multiusos"]
+        };
+
+        function renderDepto(depto) {
+            const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = `<h2 class="text-xl font-bold border-l-4 border-yellow-500 pl-4 mb-4">${depto.toUpperCase()}</h2>`;
+            
+            db[depto].forEach(prod => crearTarjeta(prod));
+        }
+
+        function crearTarjeta(nombre) {
+            const grid = document.getElementById('resultsGrid');
+            
+            // LÓGICA DINÁMICA: Precios aleatorios para que no gane siempre el mismo
+            const p1 = Math.floor(Math.random() * (150 - 80) + 80);
+            const p2 = Math.floor(Math.random() * (150 - 80) + 80);
+            const p3 = Math.floor(Math.random() * (150 - 80) + 80);
+            const min = Math.min(p1, p2, p3);
+
+            const card = document.createElement('div');
+            card.className = "bg-slate-900 border border-slate-800 p-5 rounded-2xl shadow-lg mb-4";
+            card.innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="font-bold text-lg">${nombre}</h3>
+                    <button onclick="agregarFav('${nombre}', ${min})" class="bg-blue-600 px-3 py-1 rounded text-[10px] font-black uppercase tracking-tighter hover:bg-white hover:text-blue-900 transition">Elegir</button>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="p-3 rounded-xl border ${p1 === min ? 'border-yellow-500 bg-yellow-500/10' : 'border-slate-800'} text-center">
+                        <p class="text-[8px] uppercase text-slate-500 font-bold mb-1">Walmart</p>
+                        <p class="text-md font-black ${p1 === min ? 'text-yellow-500' : ''}">$${p1}</p>
+                    </div>
+                    <div class="p-3 rounded-xl border ${p2 === min ? 'border-yellow-500 bg-yellow-500/10' : 'border-slate-800'} text-center">
+                        <p class="text-[8px] uppercase text-slate-500 font-bold mb-1">Soriana</p>
+                        <p class="text-md font-black ${p2 === min ? 'text-yellow-500' : ''}">$${p2}</p>
+                    </div>
+                    <div class="p-3 rounded-xl border ${p3 === min ? 'border-yellow-500 bg-yellow-500/10' : 'border-slate-800'} text-center">
+                        <p class="text-[8px] uppercase text-slate-500 font-bold mb-1">Casa Ley</p>
+                        <p class="text-md font-black ${p3 === min ? 'text-yellow-500' : ''}">$${p3}</p>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(card);
+        }
+
+        function agregarFav(nombre, precio) {
+            document.getElementById('listaSeleccion').classList.remove('hidden');
+            seleccionados.push({nombre, precio});
+            actualizarFavs();
+        }
+
+        function actualizarFavs() {
+            const container = document.getElementById('favContainer');
+            container.innerHTML = seleccionados.map(s => `
+                <div class="flex justify-between border-b border-slate-800 pb-1">
+                    <span>• ${s.nombre}</span>
+                    <span class="font-bold text-yellow-500">$${s.precio}</span>
+                </div>
+            `).join('');
+        }
+
+        function exportarLista() {
+            let texto = "🛒 MI LISTA DE AHORRO HMO (@chihuahueo1)\n\n";
+            seleccionados.forEach(s => texto += `- ${s.nombre}: $${s.precio}\n`);
+            const blob = new Blob([texto], {type: 'text/plain'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = "Lista_Mandado_HMO.txt";
+            a.click();
+        }
+
+        // Funciones de Cámara (Simplificadas)
+        function startScanner() {
+            document.getElementById('camera-container').classList.remove('hidden');
+            codeReader.decodeFromVideoDevice(null, 'video', (res) => {
+                if(res) {
+                    document.getElementById('productSearch').value = res.text;
+                    stopScanner();
+                    ejecutarBusqueda();
+                }
+            });
+        }
+        function stopScanner() { 
+            codeReader.reset(); 
+            document.getElementById('camera-container').classList.add('hidden'); 
+        }
+        function ejecutarBusqueda() {
+            const query = document.getElementById('productSearch').value;
+            if(query) {
+                const grid = document.getElementById('resultsGrid');
+                grid.innerHTML = "";
+                crearTarjeta(query.toUpperCase());
+            }
+        }
+    </script>
+</body>
+</html>
